@@ -126,6 +126,7 @@ class AlertResponse(AlertBase):
     model_config = ConfigDict(from_attributes=True)
     
     id: str
+    metadata: Optional[Dict[str, Any]] = None
     is_acknowledged: bool = False
     acknowledged_by: Optional[str] = None
     acknowledged_at: Optional[datetime] = None

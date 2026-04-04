@@ -8,14 +8,35 @@ class DatabaseRepository:
 
     async def save_telemetry(self, t_data):
         # Ожидаем Pydantic model или dict
-        data_dict = t_data.dict() if hasattr(t_data, 'dict') else t_data
+        if hasattr(t_data, "model_dump"):
+            data_dict = t_data.model_dump()
+        elif hasattr(t_data, "dict"):
+            data_dict = t_data.dict()
+        else:
+            data_dict = t_data
         
         # Фильтруем только те поля, которые есть в модели Telemetry
-        valid_keys = {"locomotive_id", "timestamp", "speed", "temperature", "oil_pressure", "fuel_level", "latitude", "longitude"}
+        valid_keys = {
+            "locomotive_id",
+            "timestamp",
+            "speed",
+            "engine_temperature",
+            "temperature",
+            "oil_pressure",
+            "fuel_level",
+            "brake_pressure",
+            "wheel_rpm",
+            "latitude",
+            "longitude",
+            "kilometer_mark",
+            "data_quality",
+        }
         filtered_data = {k: v for k, v in data_dict.items() if k in valid_keys}
         
-        if "engine_temperature" in data_dict and "temperature" not in filtered_data:
-             filtered_data["temperature"] = data_dict["engine_temperature"]
+        if "engine_temperature" in data_dict and "engine_temperature" not in filtered_data:
+            filtered_data["engine_temperature"] = data_dict["engine_temperature"]
+        if "temperature" in data_dict and "engine_temperature" not in filtered_data:
+            filtered_data["engine_temperature"] = data_dict["temperature"]
              
         db_record = Telemetry(**filtered_data)
         self.session.add(db_record)

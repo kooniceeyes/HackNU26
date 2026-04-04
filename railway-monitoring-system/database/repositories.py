@@ -28,7 +28,7 @@ class BaseRepository(IRepository):
 
     async def add(self, item_schema: Any) -> str:
         """Добавить новую запись. Принимает Pydantic модель или dict"""
-        obj_data = item_schema.model_dump() if hasattr(item_schema, 'model_dump') else item_schema
+        obj_data = item_schema.model_dump() if hasattr(item_schema, "model_dump") else item_schema
         db_obj = self.model(**obj_data)
         self.session.add(db_obj)
         await self.session.commit()
@@ -86,7 +86,7 @@ class LocomotiveRepository(BaseRepository, ILocomotiveRepository):
 
     async def get_active_locomotives(self) -> List[LocomotiveInfo]:
         """Получить локомотивы, которые находятся в движении или на маршруте"""
-        query = select(self.model).filter(self.model.status == LocomotiveStatus.RUNNING)
+        query = select(self.model).filter(self.model.status == LocomotiveStatus.RUNNING.value)
         result = await self.session.execute(query)
         return [self._to_schema(obj) for obj in result.scalars().all()]
         
@@ -106,9 +106,11 @@ class TelemetryRepository(BaseRepository, ITelemetryRepository):
 
     async def add(self, telemetry: LocomotiveTelemetry) -> str:
         """Оптимизированное добавление без refresh для таймсерий"""
+        print(f"Adding telemetry for {telemetry.locomotive_id}")
         db_obj = self.model(**telemetry.model_dump())
         self.session.add(db_obj)
         await self.session.commit()
+        print(f"Committed telemetry id {db_obj.id}")
         return str(db_obj.id)
         
     async def add_batch(self, telemetries: List[LocomotiveTelemetry]) -> int:
@@ -127,6 +129,7 @@ class TelemetryRepository(BaseRepository, ITelemetryRepository):
         )
         result = await self.session.execute(query)
         db_obj = result.scalars().first()
+        print(f"get_latest for {locomotive_id}: {db_obj}")
         return self._to_schema(db_obj) if db_obj else None
 
     async def get_history(self, locomotive_id: str, hours: int = 24) -> List[LocomotiveTelemetry]:
@@ -151,20 +154,57 @@ class AlertRepository(BaseRepository, IAlertRepository):
         super().__init__(session, Event)
         
     def _to_schema(self, db_obj: Event) -> AlertResponse:
-         return AlertResponse.model_validate(db_obj)
+         alert_type = (
+             AlertType(db_obj.type)
+             if db_obj.type
+             else AlertType.ANOMALY_DETECTED
+         )
+         severity = (
+             AlertSeverity(db_obj.severity)
+             if db_obj.severity
+             else AlertSeverity.WARNING
+         )
+
+         return AlertResponse(
+             id=str(db_obj.id),
+             locomotive_id=db_obj.locomotive_id,
+             type=alert_type,
+             severity=severity,
+             message=db_obj.message or "",
+             metadata=db_obj.metadata_json,
+             is_acknowledged=db_obj.is_acknowledged,
+             acknowledged_by=db_obj.acknowledged_by,
+             acknowledged_at=db_obj.acknowledged_at,
+             created_at=db_obj.created_at,
+             resolved_at=db_obj.resolved_at,
+         )
+
+    async def add(self, alert: Any) -> str:
+        """Добавить новый алерт с учетом поля metadata"""
+        obj_data = alert.model_dump(mode="json") if hasattr(alert, "model_dump") else alert
+        if "metadata" in obj_data and "metadata_json" not in obj_data:
+            obj_data["metadata_json"] = obj_data.pop("metadata")
+        db_obj = self.model(**obj_data)
+        self.session.add(db_obj)
+        await self.session.commit()
+        await self.session.refresh(db_obj)
+        return str(db_obj.id)
 
     async def get_active_alerts(self, locomotive_id: Optional[str] = None) -> List[AlertResponse]:
         """Получить не закрытые алерты (можно фильтром по локомотиву)"""
-        query = select(self.model).filter_by(is_acknowledged=False)
+        query = select(self.model).filter(
+            self.model.is_acknowledged.is_(False),
+            self.model.resolved_at.is_(None)
+        )
         if locomotive_id:
             query = query.filter_by(locomotive_id=locomotive_id)
             
         # Сначала критичные
         query = query.order_by(
             func.case(
-                (self.model.severity == AlertSeverity.CRITICAL, 1),
-                (self.model.severity == AlertSeverity.ERROR, 2),
-                (self.model.severity == AlertSeverity.WARNING, 3),
+                (self.model.severity == AlertSeverity.CRITICAL.value, 1),
+                (self.model.severity == AlertSeverity.ERROR.value, 2),
+                (self.model.severity == AlertSeverity.WARNING.value, 3),
                 else_=4
             ).asc(),
             desc(self.model.created_at)

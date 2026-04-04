@@ -2,7 +2,7 @@
 core/interfaces.py - Абстрактные интерфейсы для расширяемости
 """
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Callable
 from .models import (
     LocomotiveTelemetry, AnomalyDetection, AlertResponse,
     AIAnalysisResult, LocomotiveInfo
@@ -107,7 +107,7 @@ class IAlertRepository(IRepository):
     """Репозиторий алертов"""
     
     @abstractmethod
-    async def get_active_alerts(self, locomotive_id: str) -> List[AlertResponse]:
+    async def get_active_alerts(self, locomotive_id: Optional[str] = None) -> List[AlertResponse]:
         """Получить активные алерты"""
         pass
     
@@ -118,6 +118,11 @@ class IAlertRepository(IRepository):
         user_id: str
     ) -> Optional[AlertResponse]:
         """Подтвердить получение алерта"""
+        pass
+
+    @abstractmethod
+    async def resolve_alert(self, alert_id: str) -> bool:
+        """Закрыть алерт (проблема решена)"""
         pass
 
 
@@ -227,7 +232,7 @@ class IEventBus(ABC):
     async def subscribe(
         self,
         event_type: str,
-        handler: callable
+        handler: Callable[[str, Dict[str, Any]], Any]
     ) -> str:
         """Подписаться на событие. Возвращает subscription_id"""
         pass
@@ -270,7 +275,7 @@ class IDataPipeline(IService):
         pass
     
     @abstractmethod
-    async def add_processor(self, processor: callable) -> None:
+    async def add_processor(self, processor: Callable[..., Any]) -> None:
         """Добавить процессор в pipeline"""
         pass
 

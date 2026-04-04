@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KTZ - Система Мониторинга (Каркас)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            /* Строгая светлая тема KTZ */
+            --bg-main: #f4f6f9;
+            --bg-panel: #ffffff;
+            --bg-card: #ffffff;
+            --text-primary: #1a1a24;
+            --text-secondary: #5c6b7d;
+            
+            /* Официальные цвета КТЖ */
+            --ktz-blue: #005096; /* Фирменный глубокий синий */
+            --ktz-blue-hover: #003d73;
+            --ktz-accent: #ffb700; /* Фирменный желто-оранжевый */
+            
+            /* Статусы */
+            --status-ok: #0d9668;
+            --status-warn: #e88d00;
+            --status-alert: #d63031;
+            
+            /* Декорации (строгие) */
+            --border-shimmer: #e2e6eb;
+            --shadow-elevation: 0 2px 8px rgba(0,0,0,0.06);
+            --border-radius-lg: 6px; /* Строгие углы */
+            --border-radius-md: 4px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            font-family: 'Inter', 'Roboto', sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            grid-template-rows: 64px 1fr;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* HEADER */
+        header {
+            grid-column: 1 / 3;
+            background: var(--ktz-blue); /* Шапка в корпоративном синем цвете */
+            color: #ffffff;
+            border-bottom: 2px solid var(--ktz-accent); /* Желтая полоса внизу шапки */
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 30px;
+            z-index: 10;
+        }
+
+        .logo { 
+            font-size: 1.4rem; 
+            font-weight: 700; 
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-transform: uppercase;
+        }
+        .logo span { color: var(--ktz-accent); font-weight: 600; }
+        .logo svg { width: 26px; height: 26px; fill: #ffffff; } /* Логотип белый на синем фоне */
+
+        .system-pulse {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: #ffffff;
+            background: rgba(255,255,255,0.15);
+            padding: 6px 14px;
+            border-radius: 4px; /* Строгий квадратный стиль */
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .ws-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background-color: var(--status-alert);
+        }
+        .ws-dot.connected {
+            background-color: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.4);
+        }
+
+        select {
+            background: #ffffff;
+            color: var(--text-primary);
+            border: 1px solid var(--ktz-blue);
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-family: inherit;
+            font-weight: 500;
+            font-size: 0.9rem;
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+        select:hover { border-color: var(--ktz-accent); }
+
+        /* SIDEBAR */
+        aside {
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border-shimmer);
+            padding: 20px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 5;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.02);
+        }
+
+        .nav-item {
+            padding: 10px 14px;
+            border-radius: var(--border-radius-md);
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .nav-item:hover {
+            color: var(--ktz-blue);
+            background: #f4f6f9;
+        }
+        .nav-item.active {
+            background: #f4f6f9;
+            color: var(--ktz-blue);
+            border-left: 4px solid var(--ktz-accent); /* Желтый акцент для активного пункта */
+            border-radius: 0 4px 4px 0;
+            font-weight: 600;
+        }
+
+        /* MAIN CONTENT */
+        main { 
+            padding: 30px; 
+            overflow-y: auto; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 25px;
+            scroll-behavior: smooth;
+        }
+        
+        main::-webkit-scrollbar { width: 8px; }
+        main::-webkit-scrollbar-track { background: transparent; }
+        main::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 10px; }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+        .page-header h2 {
+            font-size: 1.8rem;
+            font-weight: 600;
+        }
+        .page-header p {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            margin-top: 4px;
+        }
+
+        /* WIDGETS */
+        .widget {
+            background: var(--bg-card);
+            border: 1px solid var(--border-shimmer);
+            border-radius: var(--border-radius-lg);
+            padding: 24px;
+            box-shadow: var(--shadow-elevation);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .widget:hover {
+            box-shadow: 0 8px 30px rgba(0,0,0,0.08);
+            transform: translateY(-2px);
+        }
+        
+        /* Небольшой градиентный блик сверху виджета */
+        .widget::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, var(--ktz-blue), rgba(2, 132, 199, 0.2), transparent);
+            opacity: 0.2;
+        }
+
+        .widget h3 {
+            font-size: 1.05rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--ktz-blue);
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* ALERTS WIDGET */
+        #alertsWidget {
+            background: #ffffff;
+            border-left: 4px solid var(--status-alert);
+        }
+        #alertsWidget h3 { color: var(--status-alert); }
+
+        .alert-item {
+            background: #ffffff;
+            border-radius: var(--border-radius-md);
+            border-left: 4px solid var(--status-alert);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+            border-top: 1px solid var(--border-shimmer);
+            border-right: 1px solid var(--border-shimmer);
+            border-bottom: 1px solid var(--border-shimmer);
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        
+        .alert-text strong { display: block; font-size: 1.05rem; margin-bottom: 6px; }
+        .alert-text span { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.4; display: block; }
+        .alert-text .ai-tag { 
+            background: rgba(239, 68, 68, 0.1); color: var(--status-alert); 
+            padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; margin-right: 6px;
+        }
+
+        /* LOCOMOTIVE CARDS GRID */
+        .widgets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 20px;
+        }
+
+        /* METRICS */
+        .metrics-grid { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 12px; 
+            margin-top: 15px; 
+        }
+        .metric { 
+            background: rgba(241, 245, 249, 0.5); 
+            padding: 14px; 
+            border-radius: var(--border-radius-md); 
+            text-align: left;
+            border: 1px solid var(--border-shimmer);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .metric-label { font-size: 0.8rem; color: var(--text-secondary); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px;}
+        .metric-val { font-size: 1.4rem; font-weight: 700; margin-top: 8px; color: var(--text-primary); font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+        .metric-unit { font-size: 0.8rem; color: var(--text-secondary); font-weight: 400; }
+
+        /* ПРОГРЕСС БАРЫ */
+        .progress-container {
+            width: 100%; height: 4px; background: rgba(0,0,0,0.06); 
+            border-radius: 2px; margin-top: 8px; overflow: hidden;
+        }
+        .progress-bar { height: 100%; border-radius: 2px; transition: width 0.3s ease; }
+        
+        /* СТРОГИЕ БЕЙДЖИ */
+        .status-badge {
+            font-size: 0.65rem; font-weight: 700; padding: 4px 8px; border-radius: 4px;
+            text-transform: uppercase; letter-spacing: 0.5px; margin-left: 12px;
+        }
+        .badge-ok { background: rgba(16, 185, 129, 0.08); color: var(--status-ok); border: 1px solid rgba(16, 185, 129, 0.2); }
+        .badge-warn { background: rgba(245, 158, 11, 0.08); color: var(--status-warn); border: 1px solid rgba(245, 158, 11, 0.2); }
+        .badge-alert { background: rgba(239, 68, 68, 0.08); color: var(--status-alert); border: 1px solid rgba(239, 68, 68, 0.2); }
+
+        /* BUTTONS */
+        button {
+            background-color: var(--ktz-blue); color: white;
+            border: none; padding: 8px 16px; border-radius: 6px;
+            font-weight: 600; font-size: 0.85rem;
+            cursor: pointer; transition: all 0.2s ease;
+            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.2);
+        }
+        button:hover { background-color: var(--ktz-blue-hover); transform: translateY(-1px); }
+        
+        .btn-danger { 
+            background-color: transparent; 
+            color: var(--status-alert); 
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            box-shadow: none;
+        }
+        .btn-danger:hover {
+            background-color: rgba(239, 68, 68, 0.05);
+            border-color: var(--status-alert);
+        }
+
+        .btn-ack {
+            background-color: #f1f5f9;
+            color: var(--text-primary); border: 1px solid #cbd5e1;
+            box-shadow: none;
+        }
+        .btn-ack:hover { background-color: #e2e8f0; }
+
+        /* ИНДИКАТОРЫ СТАТУСА */
+        .loco-status { 
+            width: 10px; height: 10px; border-radius: 50%; 
+            display: inline-block; margin-right: 10px; 
+            position: relative;
+        }
+        .status-ok { background-color: var(--status-ok); box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+        .status-warn { background-color: var(--status-warn); box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+        .status-alert { background-color: var(--status-alert); box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); animation: pulse 1.5s infinite; }
+
+        .widget-footer {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid var(--border-shimmer);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+        
+        .empty-state { padding: 20px; text-align: center; color: var(--text-secondary); font-style: italic; opacity: 0.7;}
+
+        @keyframes pulse { 
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } 
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <!-- SVG Иконка Поезда -->
+            <svg viewBox="0 0 24 24"><path d="M12,2c-4,0-8,0.5-8,4v9.5C4,17.4,5.6,19,7.5,19L6,20.5v0.5h12v-0.5L16.5,19c1.9,0,3.5-1.6,3.5-3.5V6C20,2.5,16,2,12,2z M7.5,17C6.7,17,6,16.3,6,15.5S6.7,14,7.5,14S9,14.7,9,15.5S8.3,17,7.5,17z M12,11H6V7h12V11z M16.5,17c-0.8,0-1.5-0.7-1.5-1.5s0.7-1.5,1.5-1.5s1.5,0.7,1.5,1.5S17.3,17,16.5,17z"/></svg>
+            KTZ <span>Мониторинг</span>
+        </div>
+        <div class="system-pulse">
+            <div class="ws-dot" id="ws-dot"></div>
+            <span id="ws-status">Соединение...</span>
+        </div>
+        <div class="user-profile">
+            <select id="roleSelector" onchange="switchRole()">
+                <option value="dispatcher">👮‍♂️ Главный Диспетчер</option>
+                <option value="driver">👨‍✈️ Машинист (LOC-001)</option>
+            </select>
+        </div>
+    </header>
+
+    <aside>
+        <div class="nav-item active" id="nav-dashboard" onclick="switchPage('dashboard')">
+            <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+            Дашборд
+        </div>
+        <div class="nav-item" id="nav-map" onclick="switchPage('map')">
+            <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>
+            Карта
+        </div>
+        <div class="nav-item" id="nav-predictions" onclick="switchPage('predictions')">
+            <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
+            ИИ Аналитика
+        </div>
+        <div class="nav-item" id="nav-history" onclick="switchPage('history')">
+            <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M14 17H4v2h10v-2zm6-8H4v2h16V9zM4 15h16v-2H4v2zM4 5v2h16V5H4z"/></svg>
+            Журнал
+        </div>
+    </aside>
+
+    <main>
+        <div class="page-header">
+            <div>
+                <h2 id="currentRoleTitle">Панель управления поездами</h2>
+                <p>Мониторинг телеметрии в реальном времени</p>
+            </div>
+            <div id="clock" style="color: var(--text-secondary); font-family: monospace; font-size: 1.1rem;"></div>
+        </div>
+        
+        <!-- Дашборд -->
+        <div class="page" id="page-dashboard" style="display: block;">
+            <!-- Алерты -->
+            <div class="widget" id="alertsWidget">
+                <h3><span>⚠️ Требует внимания ИИ</span></h3>
+                <div id="alertsContainer">
+                    <div class="empty-state">Нет критических предупреждений. Все системы работают в штатном режиме.</div>
+                </div>
+            </div>
+
+            <div class="widgets-grid" id="locomotivesGrid">
+                <div class="widget"><div class="empty-state">Синхронизация данных...</div></div>
+            </div>
+        </div>
+
+        <!-- Карта -->
+        <div class="page" id="page-map" style="display: none;">
+            <div class="widget">
+                <h3>Карта маршрутов локомотивов</h3>
+                <div id="mapContainer" style="height: 600px; background: #f0f0f0; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">🗺️</div>
+                        <div>Карта маршрутов</div>
+                        <div style="font-size: 0.9rem; color: #888; margin-top: 0.5rem;">Интеграция с OpenStreetMap или Yandex Maps</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ИИ Аналитика -->
+        <div class="page" id="page-predictions" style="display: none;">
+            <div class="widgets-grid">
+                <div class="widget">
+                    <h3>Анализ рисков ИИ</h3>
+                    <div id="aiAnalysisContainer">
+                        <div class="empty-state">Анализ данных...</div>
+                    </div>
+                </div>
+                <div class="widget">
+                    <h3>Прогнозы и рекомендации</h3>
+                    <div id="predictionsContainer">
+                        <div class="empty-state">Генерация прогнозов...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Журнал -->
+        <div class="page" id="page-history" style="display: none;">
+            <div class="widget">
+                <h3>Журнал событий и алертов</h3>
+                <div id="historyContainer" style="max-height: 600px; overflow-y: auto;">
+                    <div class="empty-state">Загрузка истории событий...</div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+<script>
+    // Обновление часов
+    setInterval(() => {
+        document.getElementById('clock').innerText = new Date().toLocaleTimeString();
+    }, 1000);
+
+    let currentRole = 'dispatcher'; 
+    let locoData = {}; 
+    let alertsData = [];
+    let trainMarkers = {};
+    let trainTrails = {};
+    let map = null;
+    let trainIcon = null;
+    const API_BASE = (window.location.protocol === 'file:' || window.location.origin === 'null')
+        ? 'http://localhost:8000'
+        : window.location.origin;
+
+    function switchRole() {
+        currentRole = document.getElementById("roleSelector").value;
+        document.getElementById("currentRoleTitle").innerText = (currentRole === 'driver') ? "Кабина LOC-001" : "Центр управления движением";
+        renderDashboard();
+    }
+
+    // Навигация между страницами
+    function switchPage(page) {
+        // Убираем активный класс со всех nav-item
+        document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+        // Добавляем активный класс выбранному
+        document.getElementById('nav-' + page).classList.add('active');
+        
+        // Скрываем все страницы
+        document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+        // Показываем выбранную страницу
+        document.getElementById('page-' + page).style.display = 'block';
+        
+        // Обновляем заголовок
+        const titles = {
+            'dashboard': 'Панель управления поездами',
+            'map': 'Карта маршрутов',
+            'predictions': 'ИИ Аналитика и прогнозы',
+            'history': 'Журнал событий'
+        };
+        document.getElementById("currentRoleTitle").innerText = titles[page];
+        
+        // Рендерим контент страницы
+        if (page === 'dashboard') {
+            renderDashboard();
+            renderAlerts();
+        }
+        if (page === 'map') renderMap();
+        if (page === 'predictions') renderPredictions();
+        if (page === 'history') renderHistory();
+    }
+
+    // Симуляция получения данных из API (заменит WebSocket)
+    async function fetchData() {
+        try {
+            const [locoRes, alertsRes] = await Promise.all([
+                fetch(`${API_BASE}/api/v1/locomotives`),
+                fetch(`${API_BASE}/api/v1/alerts`)
+            ]);
+            
+            locoData = await locoRes.json();
+            alertsData = await alertsRes.json();
+            
+            const wsDot = document.getElementById("ws-dot");
+            wsDot.classList.add("connected");
+            document.getElementById("ws-status").innerText = "Опрашивается (API)";
+            document.getElementById("ws-status").style.color = "var(--text-secondary)";
+            
+            renderDashboard();
+            renderAlerts();
+            
+            // Если мы на странице карты, обновляем позиции локомотивов
+            if (document.getElementById('page-map').style.display !== 'none') {
+                // Находим функцию updateTrainPositions в глобальной области видимости
+                if (window.updateTrainPositions) {
+                    window.updateTrainPositions();
+                }
+            }
+        } catch (e) {
+            console.error(e);
+            document.getElementById("ws-dot").classList.remove("connected");
+            document.getElementById("ws-status").innerText = "Нет связи";
+            document.getElementById("ws-status").style.color = "var(--status-alert)";
+        }
+    }
+    
+    function renderAlerts() {
+        const container = document.getElementById("alertsContainer");
+        if (alertsData.length === 0) {
+            container.innerHTML = '<div class="empty-state">Нет критических предупреждений. Все системы работают в штатном режиме.</div>';
+            return;
+        }
+        
+        container.innerHTML = alertsData.map(alert => `
+            <div class="alert-item" id="alert_${alert.id}">
+                <div class="alert-text">
+                    <strong>${alert.message}</strong>
+                    <span><span class="ai-tag">AI Анализ</span>${alert.metadata?.details || 'Обнаружена аномалия в работе системы'}</span>
+                </div>
+                <button class="btn-ack" onclick="acknowledgeAlert('${alert.id}')">Принять в работу</button>
+            </div>
+        `).join('');
+    }
+    
+    async function acknowledgeAlert(alertId) {
+        // В будущем: fetch(`/api/alerts/${alertId}/acknowledge`, { method: 'POST' });
+        document.getElementById(`alert_${alertId}`).remove();
+    }
+    
+    function renderDashboard() {
+        const grid = document.getElementById("locomotivesGrid");
+        grid.innerHTML = "";
+        
+        for (const [id, data] of Object.entries(locoData)) {
+            // Машинист видит только свой локомотив
+            if (currentRole === 'driver' && id !== "LOC-001") continue;
+            
+            // Логика UI отображения "алертов" цветом
+            let statusClass = "status-ok";
+            let engineColor = "var(--text-primary)";
+            let statusText = "В ПУТИ";
+            let badgeClass = "badge-ok";
+            let pingMs = Math.floor(Math.random() * 8) + 12; // Имитация времени отклика (12-20 мс)
+
+            if (data.engine_temperature > 100) {
+                statusClass = "status-alert";
+                engineColor = "var(--status-alert)";
+                statusText = "КРИТИЧЕСКАЯ АНОМАЛИЯ";
+                badgeClass = "badge-alert";
+            }
+            else if (data.engine_temperature > 90) {
+                statusClass = "status-warn";
+                engineColor = "var(--status-warn)";
+                statusText = "ВНИМАНИЕ";
+                badgeClass = "badge-warn";
+            } else if (data.speed === 0) {
+                statusText = "ОСТАНОВКА";
+                badgeClass = "badge-warn";
+            }
+
+            const fuelColor = data.fuel_level > 20 ? 'var(--ktz-blue)' : 'var(--status-alert)';
+            const oilColor = data.oil_pressure > 3 ? 'var(--status-ok)' : 'var(--status-warn)';
+            const maxOil = 10; // Для расчета % прогресс-бара масла
+
+            const el = document.createElement("div");
+            el.className = "widget";
+            el.innerHTML = `
+                <h3>
+                    <div style="display:flex; align-items:center;">
+                        <span class="loco-status ${statusClass}"></span> Поезд ${id}
+                        <span class="status-badge ${badgeClass}">${statusText}</span>
+                    </div>
+                    <button onclick="injectAnomaly('${id}')" class="btn-danger" style="font-size: 0.75rem; padding: 6px 12px;">Тест сбоя</button>
+                </h3>
+                
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <span class="metric-label">Скорость</span>
+                        <div class="metric-val">${data.speed.toFixed(1)} <span class="metric-unit">км/ч</span></div>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Темп. двиг.</span>
+                        <div class="metric-val" style="color: ${engineColor}">${data.engine_temperature.toFixed(1)} <span class="metric-unit">°C</span></div>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Топливо</span>
+                        <div class="metric-val">${data.fuel_level.toFixed(1)} <span class="metric-unit">%</span></div>
+                        <div class="progress-container"><div class="progress-bar" style="width: ${data.fuel_level}%; background: ${fuelColor}"></div></div>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Давление масла</span>
+                        <div class="metric-val">${data.oil_pressure.toFixed(1)} <span class="metric-unit">Бар</span></div>
+                        <div class="progress-container"><div class="progress-bar" style="width: ${(data.oil_pressure / maxOil) * 100}%; background: ${oilColor}"></div></div>
+                    </div>
+                </div>
+                
+                <div class="widget-footer">
+                    <span style="font-family: inherit;">📍 ${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)}</span>
+                    <span style="font-family: 'Inter', monospace; color: var(--text-secondary); font-size: 0.7rem;">
+                        ⏱ ${pingMs}ms &nbsp;|&nbsp; 🕒 ${new Date(data.timestamp).toLocaleTimeString('ru-RU')}
+                    </span>
+                </div>
+            `;
+            grid.appendChild(el);
+        }
+    }
+
+    function renderMap() {
+        const container = document.getElementById("mapContainer");
+        container.innerHTML = `
+            <div id="leaflet-map" style="width: 100%; height: 100%;"></div>
+        `;
+        
+        // Инициализация карты
+        const map = L.map('leaflet-map').setView([48.5, 72.8], 5);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        
+        // Реальные маршруты с остановками
+        const routes = {
+            "astana_almaty": {
+                "name": "Нурлы жол → Алматы-2",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [49.8060, 73.0850], // Караганды
+                    [48.7740, 72.8580], // Акадыр
+                    [46.1190, 73.6190], // Сары-Шаган
+                    [43.5950, 73.7580], // Шу
+                    [43.5340, 75.2130], // Отар
+                    [43.2697, 76.9406]  // Алматы-2
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Караганды", "Акадыр", "Сары-Шаган", "Шу", "Отар", "Алматы-2"
+                ]
+            },
+            "astana_shymkent": {
+                "name": "Нурлы жол → Шымкент",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [49.8060, 73.0850], // Караганды
+                    [43.5950, 73.7580], // Шу
+                    [42.8980, 71.3690], // Тараз
+                    [42.4360, 70.2700], // Тюлькубас
+                    [42.3417, 69.5901]  // Шымкент
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Караганды", "Шу", "Тараз", "Тюлькубас", "Шымкент"
+                ]
+            },
+            "astana_kyzylorda": {
+                "name": "Нурлы жол → Кызылорда",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [49.8060, 73.0850], // Караганды
+                    [47.8043, 67.7020], // Жезказган
+                    [45.0800, 62.3300], // Саксаульская
+                    [45.4870, 64.0790], // Жосалы
+                    [44.8488, 65.4823]  // Кызылорда
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Караганды", "Жезказган", "Саксаульская", "Жосалы", "Кызылорда"
+                ]
+            },
+            "astana_oskemen": {
+                "name": "Нурлы жол → Оскемен-1",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [51.6200, 73.1020], // Ерейментау
+                    [51.7290, 75.3220], // Экибастуз
+                    [50.4111, 80.2275], // Семей
+                    [49.2000, 81.7000], // Шалабай
+                    [49.9647, 82.6089]  // Оскемен-1
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Ерейментау", "Экибастуз", "Семей", "Шалабай", "Оскемен-1"
+                ]
+            },
+            "astana_semey": {
+                "name": "Нурлы жол → Семей",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [51.0300, 72.0800], // Сары-Оба
+                    [50.4300, 73.1000], // Еркеншилик
+                    [51.6200, 73.1020], // Ерейментау
+                    [52.2873, 76.9674], // Павлодар
+                    [50.8500, 79.1000], // Талды
+                    [50.4111, 80.2275]  // Семей
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Сары-Оба", "Еркеншилик", "Ерейментау", "Павлодар", "Талды", "Семей"
+                ]
+            },
+            "astana_borovoe": {
+                "name": "Нурлы жол → Курорт-Боровое",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [53.0830, 70.3000]  // Курорт-Боровое
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Курорт-Боровое"
+                ]
+            },
+            "astana_atbasar": {
+                "name": "Нурлы жол → Атбасар",
+                "points": [
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [51.8190, 68.3590]  // Атбасар
+                ],
+                "stops": [
+                    "Астана (Нурлы Жол)", "Атбасар"
+                ]
+            },
+            "astana_pavlodar": {
+                "name": "Астана-1 → Павлодар",
+                "points": [
+                    [51.1958, 71.4093], // Астана-1
+                    [51.6200, 73.1020], // Ерейментау
+                    [52.8500, 75.9800], // Бозшаколь
+                    [51.7290, 75.3220], // Экибастуз I
+                    [52.2873, 76.9674]  // Павлодар
+                ],
+                "stops": [
+                    "Астана-1", "Ерейментау", "Бозшаколь", "Экибастуз I", "Павлодар"
+                ]
+            },
+            "almaty_astana": {
+                "name": "Алматы-2 → Нурлы жол",
+                "points": [
+                    [43.2697, 76.9406], // Алматы-2
+                    [43.5340, 75.2130], // Отар
+                    [43.5950, 73.7580], // Шу
+                    [46.1190, 73.6190], // Сары-Шаган
+                    [49.8060, 73.0850], // Караганды
+                    [51.1495, 71.4046]  // Астана (Нурлы Жол)
+                ],
+                "stops": [
+                    "Алматы-2", "Отар", "Шу", "Сары-Шаган", "Караганды", "Астана (Нурлы Жол)"
+                ]
+            },
+            "semey_astana": {
+                "name": "Семей → Астана-1",
+                "points": [
+                    [50.4111, 80.2275], // Семей
+                    [50.4470, 80.3010], // Жана-Семей
+                    [47.9640, 80.4380], // Аягоз
+                    [49.8060, 73.0850], // Караганда
+                    [51.1495, 71.4046], // Астана (Нурлы Жол)
+                    [51.1958, 71.4093]  // Астана-1
+                ],
+                "stops": [
+                    "Семей", "Жана-Семей", "Аягоз", "Караганда", "Астана (Нурлы Жол)", "Астана-1"
+                ]
+            }
+        };
+        
+        // Цвета для разных маршрутов
+        const routeColors = ['#e11d48', '#0f766e', '#7c3aed', '#ea580c', '#0891b2', '#be123c', '#15803d', '#7c2d12', '#1e40af', '#c2410c', '#dc2626'];
+        
+        let colorIndex = 0;
+        const routeLayers = {};
+        
+        for (const [routeKey, routeData] of Object.entries(routes)) {
+            const color = routeColors[colorIndex % routeColors.length];
+            
+            // Основная линия маршрута
+            const routeLine = L.polyline(routeData.points, {
+                color: color,
+                weight: 4,
+                opacity: 0.8
+            }).addTo(map);
+            
+            // Остановки
+            routeData.points.forEach((point, index) => {
+                L.circleMarker(point, {
+                    color: color,
+                    fillColor: '#fff',
+                    fillOpacity: 1,
+                    radius: 6,
+                    weight: 2
+                }).addTo(map).bindPopup(`
+                    <b>${routeData.stops[index]}</b><br>
+                    Маршрут: ${routeData.name}
+                `);
+            });
+            
+            routeLayers[routeKey] = routeLine;
+            colorIndex++;
+        }
+        
+        // Анимированные локомотивы
+        trainIcon = L.divIcon({
+            className: 'train-marker',
+            html: '🚂',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+        
+        const trainMarkers = {};
+        const trainTrails = {}; // Следы движения
+        
+        // Обновление позиций локомотивов с анимацией
+        window.updateTrainPositions = function() {
+            if (!map || !locoData) return;
+            
+            for (const [id, data] of Object.entries(locoData)) {
+                if (data.latitude && data.longitude) {
+                    const newPos = [data.latitude, data.longitude];
+                    
+                    if (trainMarkers[id]) {
+                        // Анимированное перемещение
+                        const marker = trainMarkers[id];
+                        const currentPos = marker.getLatLng();
+                        
+                        // Плавная анимация
+                        marker.setLatLng(newPos);
+                        
+                        // Обновление следа
+                        if (!trainTrails[id]) {
+                            trainTrails[id] = L.polyline([currentPos, newPos], {
+                                color: '#ff6b35',
+                                weight: 2,
+                                opacity: 0.6,
+                                dashArray: '5, 10'
+                            }).addTo(map);
+                        } else {
+                            const trail = trainTrails[id];
+                            const latlngs = trail.getLatLngs();
+                            latlngs.push(newPos);
+                            
+                            // Ограничение длины следа (последние 10 точек)
+                            if (latlngs.length > 10) {
+                                latlngs.shift();
+                            }
+                            trail.setLatLngs(latlngs);
+                        }
+                        
+                        // Обновление popup
+                        marker.setPopupContent(`
+                            <div style="font-family: Inter, sans-serif;">
+                                <b>${id}</b><br>
+                                🚂 ${data.speed.toFixed(0)} км/ч<br>
+                                📍 ${data.kilometer_mark.toFixed(0)} км<br>
+                                🌡️ ${data.engine_temperature.toFixed(0)}°C<br>
+                                ⚙️ ${data.oil_pressure.toFixed(1)} бар<br>
+                                ⛽ ${data.fuel_level.toFixed(0)}%<br>
+                                📊 ${data.state || 'Движение'}
+                            </div>
+                        `);
+                        
+                    } else {
+                        // Создание нового маркера
+                        trainMarkers[id] = L.marker(newPos, { icon: trainIcon })
+                            .addTo(map)
+                            .bindPopup(`
+                                <div style="font-family: Inter, sans-serif;">
+                                    <b>${id}</b><br>
+                                    🚂 ${data.speed.toFixed(0)} км/ч<br>
+                                    📍 ${data.kilometer_mark.toFixed(0)} км<br>
+                                    🌡️ ${data.engine_temperature.toFixed(0)}°C<br>
+                                    ⚙️ ${data.oil_pressure.toFixed(1)} бар<br>
+                                    ⛽ ${data.fuel_level.toFixed(0)}%<br>
+                                    📊 ${data.state || 'Движение'}
+                                </div>
+                            `);
+                    }
+                }
+            }
+        }
+        
+        window.updateTrainPositions();
+        
+        // Обновление каждые 1 секунды для плавной анимации
+        setInterval(window.updateTrainPositions, 1000);
+        
+        // Подгонка карты под все маршруты
+        const allPoints = [];
+        for (const routeData of Object.values(routes)) {
+            allPoints.push(...routeData.points);
+        }
+        if (allPoints.length > 0) {
+            map.fitBounds(allPoints, { padding: [20, 20] });
+        }
+    }
+
+    function renderPredictions() {
+        const analysisContainer = document.getElementById("aiAnalysisContainer");
+        const predictionsContainer = document.getElementById("predictionsContainer");
+        
+        // Анализ рисков с графиками
+        let riskAnalysis = '<div class="empty-state">Анализ данных...</div>';
+        if (Object.keys(locoData).length > 0) {
+            const risks = Object.entries(locoData).map(([id, data]) => {
+                let riskLevel = 'Низкий';
+                let riskColor = 'var(--status-ok)';
+                let issues = [];
+                
+                if (data.engine_temperature > 75) {
+                    riskLevel = 'Высокий';
+                    riskColor = 'var(--status-alert)';
+                    issues.push('Перегрев двигателя');
+                } else if (data.engine_temperature > 65) {
+                    riskLevel = 'Средний';
+                    riskColor = 'var(--status-warn)';
+                    issues.push('Повышенная температура');
+                }
+                
+                if (data.fuel_level < 25) {
+                    riskLevel = 'Высокий';
+                    riskColor = 'var(--status-alert)';
+                    issues.push('Низкий уровень топлива');
+                }
+                
+                if (data.oil_pressure < 3.5) {
+                    riskLevel = 'Высокий';
+                    riskColor = 'var(--status-alert)';
+                    issues.push('Низкое давление масла');
+                }
+                
+                return `<div style="margin-bottom: 15px; padding: 10px; border-left: 4px solid ${riskColor}; background: #f9f9f9;">
+                    <strong>${id}</strong> - Риск: <span style="color: ${riskColor}">${riskLevel}</span>
+                    ${issues.length > 0 ? '<br>Проблемы: ' + issues.join(', ') : '<br>Все параметры в норме'}
+                </div>`;
+            }).join('');
+            
+            riskAnalysis = `
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Анализ рисков</h4>
+                    ${risks}
+                </div>
+                
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Температура двигателей</h4>
+                    <canvas id="tempChart" width="400" height="200"></canvas>
+                </div>
+                
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Распределение скоростей</h4>
+                    <canvas id="speedChart" width="400" height="200"></canvas>
+                </div>
+                
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Уровень топлива</h4>
+                    <canvas id="fuelChart" width="400" height="200"></canvas>
+                </div>
+            `;
+        }
+        analysisContainer.innerHTML = riskAnalysis;
+        
+        // Создание графиков
+        if (Object.keys(locoData).length > 0) {
+            setTimeout(() => {
+                // График температуры
+                const tempCtx = document.getElementById('tempChart').getContext('2d');
+                const tempLabels = Object.keys(locoData);
+                const tempData = Object.values(locoData).map(d => d.engine_temperature);
+                
+                new Chart(tempCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: tempLabels,
+                        datasets: [{
+                            label: 'Температура (°C)',
+                            data: tempData,
+                            backgroundColor: tempData.map(t => t > 75 ? '#d63031' : t > 65 ? '#e88d00' : '#0d9668'),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 90
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+                
+                // График скоростей
+                const speedCtx = document.getElementById('speedChart').getContext('2d');
+                const speedLabels = Object.keys(locoData);
+                const speedData = Object.values(locoData).map(d => d.speed);
+                
+                new Chart(speedCtx, {
+                    type: 'line',
+                    data: {
+                        labels: speedLabels,
+                        datasets: [{
+                            label: 'Скорость (км/ч)',
+                            data: speedData,
+                            borderColor: '#005096',
+                            backgroundColor: 'rgba(0, 80, 150, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true
+                            }
+                        }
+                    }
+                });
+                
+                // График топлива
+                const fuelCtx = document.getElementById('fuelChart').getContext('2d');
+                const fuelLabels = Object.keys(locoData);
+                const fuelData = Object.values(locoData).map(d => d.fuel_level);
+                
+                new Chart(fuelCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: fuelLabels,
+                        datasets: [{
+                            data: fuelData,
+                            backgroundColor: fuelData.map(f => f < 25 ? '#d63031' : f < 50 ? '#e88d00' : '#0d9668'),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'bottom'
+                            }
+                        }
+                    }
+                });
+            }, 100);
+        }
+        
+        // Прогнозы с дополнительными графиками
+        let predictions = '<div class="empty-state">Генерация прогнозов...</div>';
+        if (Object.keys(locoData).length > 0) {
+            predictions = `
+                <div style="margin-bottom: 20px;">
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Прогноз на следующие 2 часа</h4>
+                    <div style="background: #f0f8ff; padding: 15px; border-radius: 6px; margin-bottom: 15px;">
+                        <strong>Рекомендации ИИ:</strong><br>
+                        • Мониторить температуру двигателей на участке с подъемом<br>
+                        • Проверить уровень топлива перед длинными перегонами<br>
+                        • Оптимальное время для технического обслуживания: через 24 часа
+                    </div>
+                    
+                    <div style="margin-bottom: 15px;">
+                        <h5 style="color: var(--ktz-blue); margin-bottom: 10px;">Прогноз температуры</h5>
+                        <canvas id="tempPredictionChart" width="400" height="150"></canvas>
+                    </div>
+                </div>
+                
+                <div>
+                    <h4 style="color: var(--ktz-blue); margin-bottom: 15px;">Эффективность маршрута</h4>
+                    <div style="display: flex; gap: 20px; margin-bottom: 15px;">
+                        <div style="flex: 1;">
+                            <div style="font-size: 2rem; color: var(--status-ok);">92%</div>
+                            <div style="font-size: 0.8rem; color: #666;">Эффективность</div>
+                        </div>
+                        <div style="flex: 1;">
+                            <div style="font-size: 2rem; color: var(--ktz-accent);">15мин</div>
+                            <div style="font-size: 0.8rem; color: #666;">Экономия времени</div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h5 style="color: var(--ktz-blue); margin-bottom: 10px;">Эффективность по локомотивам</h5>
+                        <canvas id="efficiencyChart" width="400" height="150"></canvas>
+                    </div>
+                </div>
+            `;
+        }
+        predictionsContainer.innerHTML = predictions;
+        
+        // Дополнительные графики прогнозов
+        if (Object.keys(locoData).length > 0) {
+            setTimeout(() => {
+                // График прогноза температуры
+                const tempPredCtx = document.getElementById('tempPredictionChart').getContext('2d');
+                const timeLabels = ['Сейчас', '+30мин', '+1ч', '+1.5ч', '+2ч'];
+                const avgTemp = Object.values(locoData).reduce((sum, d) => sum + d.engine_temperature, 0) / Object.keys(locoData).length;
+                const tempPredData = [avgTemp, avgTemp + 2, avgTemp + 5, avgTemp + 3, avgTemp + 1];
+                
+                new Chart(tempPredCtx, {
+                    type: 'line',
+                    data: {
+                        labels: timeLabels,
+                        datasets: [{
+                            label: 'Прогноз температуры (°C)',
+                            data: tempPredData,
+                            borderColor: '#e88d00',
+                            backgroundColor: 'rgba(232, 141, 0, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: false
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+                
+                // График эффективности
+                const effCtx = document.getElementById('efficiencyChart').getContext('2d');
+                const effLabels = Object.keys(locoData);
+                const effData = Object.values(locoData).map(d => Math.max(80, 100 - (d.engine_temperature - 40) * 0.5 - (100 - d.fuel_level) * 0.3));
+                
+                new Chart(effCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: effLabels,
+                        datasets: [{
+                            label: 'Эффективность (%)',
+                            data: effData,
+                            backgroundColor: effData.map(e => e > 90 ? '#0d9668' : e > 80 ? '#e88d00' : '#d63031'),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }, 200);
+        }
+    }
+
+    function renderHistory() {
+        const container = document.getElementById("historyContainer");
+        
+        // Имитация истории событий
+        const historyEvents = [
+            { time: '14:25:30', type: 'Аномалия', message: 'Обнаружен перегрев на LOC-001', severity: 'warning' },
+            { time: '14:20:15', type: 'Событие', message: 'LOC-002 достиг максимальной скорости', severity: 'info' },
+            { time: '14:15:45', type: 'Аномалия', message: 'Низкое давление масла на LOC-003', severity: 'warning' },
+            { time: '14:10:20', type: 'Событие', message: 'Техническое обслуживание завершено для LOC-004', severity: 'success' },
+            { time: '14:05:10', type: 'Аномалия', message: 'Отклонение от графика на LOC-005', severity: 'warning' },
+        ];
+        
+        container.innerHTML = historyEvents.map(event => {
+            const color = {
+                'warning': 'var(--status-warn)',
+                'info': 'var(--ktz-blue)',
+                'success': 'var(--status-ok)',
+                'error': 'var(--status-alert)'
+            }[event.severity] || 'var(--text-secondary)';
+            
+            return `
+                <div style="padding: 10px; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 10px;">
+                    <div style="font-family: monospace; font-size: 0.8rem; color: #666; min-width: 60px;">${event.time}</div>
+                    <div style="width: 8px; height: 8px; border-radius: 50%; background: ${color}; flex-shrink: 0;"></div>
+                    <div style="flex: 1;">
+                        <strong style="color: ${color};">${event.type}</strong>: ${event.message}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Вызов REST API (тестовая функция симуляции поломки)
+    async function injectAnomaly(loco_id) {
+         await fetch(`${API_BASE}/api/v1/test-anomaly/${loco_id}`, { method: 'POST' });
+         // Данные обновятся автоматически через fetchData
+    }
+
+    // Пол запуск
+    switchRole(); // init title
+    switchPage('dashboard'); // init page
+    setInterval(fetchData, 1000);
+    fetchData();
+
+</script>
+</body>
+</html>
