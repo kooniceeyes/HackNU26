@@ -4,7 +4,7 @@ database/repositories.py - Реализация Repository Pattern
 """
 from typing import List, Optional, Type, TypeVar, Any, Dict
 from datetime import datetime, timedelta
-from sqlalchemy import select, update, delete, func, desc, and_
+from sqlalchemy import select, update, delete, func, desc, and_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core import (
@@ -201,11 +201,11 @@ class AlertRepository(BaseRepository, IAlertRepository):
             
         # Сначала критичные
         query = query.order_by(
-            func.case(
+            case(
                 (self.model.severity == AlertSeverity.CRITICAL.value, 1),
                 (self.model.severity == AlertSeverity.ERROR.value, 2),
                 (self.model.severity == AlertSeverity.WARNING.value, 3),
-                else_=4
+                else_=4,
             ).asc(),
             desc(self.model.created_at)
         )
@@ -249,6 +249,6 @@ class UserRepository(BaseRepository):
         super().__init__(session, User)
         
      async def get_by_username(self, username: str) -> Optional[User]:
-         query = select(self.model).filter_by(username=username)
+         query = select(self.model).filter_by(name=username)
          result = await self.session.execute(query)
          return result.scalars().first()

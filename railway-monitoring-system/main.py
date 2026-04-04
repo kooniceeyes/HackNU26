@@ -4,7 +4,7 @@ main.py - FastAPI entrypoint for Railway Monitoring System.
 import asyncio
 import os
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -161,11 +161,6 @@ class DBAlertRepoAdapter(IAlertRepository):
 
 async def init_db() -> None:
     print("Initializing database...")
-    import os
-    db_path = "ktz_rws_v3.db"
-    if os.path.exists(db_path):
-        os.remove(db_path)
-        print("Old database removed.")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     print("Database initialized.")
@@ -228,7 +223,11 @@ async def lifespan(app: FastAPI):
         task = getattr(app.state, "pipeline_task", None)
         if task:
             task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         await pipeline.shutdown()
+
+    await engine.dispose()
 
 
 app = FastAPI(

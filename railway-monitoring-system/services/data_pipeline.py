@@ -2,6 +2,7 @@
 services/data_pipeline.py - Data orchestration pipeline.
 """
 import asyncio
+import contextlib
 import logging
 from typing import List, Callable, Any
 
@@ -55,6 +56,9 @@ class DataPipelineService(IDataPipeline):
         self._is_running = False
         for task in self._tasks:
             task.cancel()
+        if self._tasks:
+            with contextlib.suppress(Exception):
+                await asyncio.gather(*self._tasks, return_exceptions=True)
         await self.data_source.disconnect()
         logger.info("Pipeline stopped")
 
@@ -72,7 +76,8 @@ class DataPipelineService(IDataPipeline):
                 await asyncio.gather(*tasks)
                 await asyncio.sleep(self.interval)
         except asyncio.CancelledError:
-            logger.info("Pipeline process loops cancelled.")
+            logger.info("Pipeline process loop cancelled.")
+            raise
 
     async def _process_locomotive(self, loco_id: str) -> None:
         try:
